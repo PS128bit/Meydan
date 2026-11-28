@@ -1,0 +1,6 @@
+# Uploaded files are images only: never run them as scripts.
+php_flag engine off
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

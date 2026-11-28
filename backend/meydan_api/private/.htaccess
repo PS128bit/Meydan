@@ -1,0 +1,2 @@
+# Holds the Firebase service account key. Never reachable over HTTP.
+Require all denied

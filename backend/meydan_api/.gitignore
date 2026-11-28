@@ -1,0 +1,4 @@
+config.local.php
+private/*.json
+uploads/*/*
+!uploads/*/.gitkeep
