@@ -12,9 +12,9 @@ PHP + MySQL (MariaDB) Web API for the Meydan app, run on XAMPP.
 
 1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
 2. Open `http://localhost/phpmyadmin` → **Import** → choose `meydan.sql` → **Go**. This creates the `meydan` database.
-3. Copy the `meydan_api` folder to `C:\xampp\htdocs\meydan_api`.
+3. Copy the `meydan_api` folder to `A:\xampp\htdocs\meydan_api`.
    (Or, to edit in place from the repo, make a link once from an admin Command Prompt:
-   `mklink /J C:\xampp\htdocs\meydan_api "<repo>\backend\meydan_api"`)
+   `mklink /J A:\xampp\htdocs\meydan_api "<repo>\backend\meydan_api"`)
 4. Open `http://localhost/meydan_api/ping.php`. You should see `"status":"ok","database":"connected"`.
 
 XAMPP's default MySQL login (`root`, no password) is already in `config.php`. If yours is different, create `meydan_api/config.local.php`:
@@ -70,7 +70,25 @@ ok(['venue' => venue_out($venue)]);
 
 ## Push notifications
 
+`fcm.php` is ready. To switch pushes on:
+
 1. Firebase console → Project settings → Service accounts → **Generate new private key**.
-2. Save it as `meydan_api/private/firebase-service-account.json`. It's a private key: it's in `.gitignore` and must **not** go in the submission zip.
-3. Set `fcm_project_id` in `config.php` (or `config.local.php`).
-4. Write `meydan_api/fcm.php` with `send_push()` (steps in API.md). `core.php` loads it automatically.
+2. Save the file as `meydan_api/private/firebase-service-account.json`. It's a private key: it's in `.gitignore`, and it must **not** go in the submission zip.
+3. That's it. The project id is read from the file. The laptop running XAMPP needs internet to send pushes.
+
+Until the key is there, pushes are skipped and every alert still shows on the Alerts screen. Push errors are written to `A:\xampp\apache\logs\error.log` (search for "Meydan FCM").
+
+## What's where
+
+| Folder | Endpoints |
+|---|---|
+| `auth/` | register, login, me, update_profile, change_password, save_fcm_token, logout |
+| `venues/` | list, detail, slots, create, update, upload_photo, delete_photo, mine |
+| `bookings/` | create, mine, detail, cancel, owner_requests, respond, schedule |
+| `owner/` | summary |
+| `reviews/` | create, upload_photo, list |
+| `saved/` | set, list |
+| `notifications/` | list, mark_read |
+| `sync/` | pull |
+
+Shared code: `core.php` (loads everything), `helpers.php` (input, output, auth, images), `db.php` (queries), `format.php` (JSON shapes, pricing, notify), `logic.php` (opening hours, clash check, ground form), `fcm.php` (push).

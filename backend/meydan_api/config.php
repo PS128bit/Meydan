@@ -20,6 +20,7 @@ $config = [
     // Push notifications (FCM HTTP v1). Put the service account JSON from
     // Firebase console → Project settings → Service accounts → "Generate new
     // private key" at this path. Never commit that file.
+    // fcm_project_id: leave empty to use the one inside that file.
     'fcm_project_id'      => '',
     'fcm_service_account' => __DIR__ . '/private/firebase-service-account.json',
 

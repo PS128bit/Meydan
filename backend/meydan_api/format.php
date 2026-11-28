@@ -292,12 +292,13 @@ function notify(int $userId, string $type, string $title, string $body, ?int $re
         'INSERT INTO notifications (user_id, type, title, body, ref_id) VALUES (?, ?, ?, ?, ?)',
         [$userId, $type, $title, $body, $refId]
     );
-    if (function_exists('send_push')) {   // defined in fcm.php once push is set up
+    if (function_exists('send_push')) {   // defined in fcm.php
         $token = db_value('SELECT fcm_token FROM users WHERE id = ?', [$userId]);
         if ($token) {
-            send_push($token, $title, $body, [
+            // Sent after the response goes out (see send_json in helpers.php).
+            push_queue(['token' => $token, 'title' => $title, 'body' => $body, 'data' => [
                 'type' => $type, 'ref_id' => (string) ($refId ?? ''), 'notification_id' => (string) $id,
-            ]);
+            ]]);
         }
     }
 }

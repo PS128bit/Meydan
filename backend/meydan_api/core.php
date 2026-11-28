@@ -7,6 +7,7 @@
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/format.php';
+require_once __DIR__ . '/logic.php';
 if (is_file(__DIR__ . '/fcm.php')) {
     require_once __DIR__ . '/fcm.php';
 }

@@ -2,7 +2,7 @@
 
 The agreement between the PHP backend (Hadi) and the Android app (Anas). If something here changes, change it here first and tell the other person.
 
-**Status:** ✅ built and tested · ⬜ to build
+**Status:** every endpoint below is built and tested (✅). Push notifications start working once the Firebase key file is in place (see the end of section 3).
 
 ---
 
@@ -61,6 +61,8 @@ Every response has the same envelope:
 | 409 | `PHONE_TAKEN` / `EMAIL_TAKEN` | Sign up / profile edit |
 | 409 | `SLOT_TAKEN` | Clashes with an accepted booking |
 | 409 | `ALREADY_REVIEWED` | That booking already has a review |
+| 409 | `ALREADY_ANSWERED` | Accept/decline/cancel on a booking that isn't pending (or accepted, for cancel) any more |
+| 409 | `DUPLICATE` | A `client_uuid` that another user already used |
 | 422 | `SLOT_INVALID` | Outside opening hours, blocked date, in the past, wrong length, court doesn't exist |
 | 500 | `SERVER` | PHP error. `detail` explains it while `debug` is on in config.php |
 
@@ -107,7 +109,7 @@ These shapes are produced by `format.php`. Use those functions in every endpoint
 - `facilities`: `parking` `floodlights` `changing_rooms` `water` `indoor` `washrooms` `cafe`
 - `hours`: a day that isn't listed is closed. `close_time` earlier than `open_time` means it closes after midnight. `open_time` equal to `close_time` means open 24 hours.
 - `price_peak`/`peak_start`/`peak_end` are `null` when there's no peak price.
-- `distance_km` is added only when the request sent `lat` and `lng`.
+- `distance_km` (in `venues/list.php` only) is filled in when the request sent `lat` and `lng`, otherwise `null`.
 - The same object everywhere (list, detail, sync), so the phone needs one parser.
 
 ### Booking — `booking_out()` (use `BOOKING_SELECT` for the query)
@@ -165,19 +167,19 @@ These shapes are produced by `format.php`. Use those functions in every endpoint
 | ✅ `POST auth/register.php` | `name`, `phone`, `password` (≥ 8), `email`?, `role`? (`player`/`owner`) | **201** `{ user, token }` · 409 `PHONE_TAKEN` / `EMAIL_TAKEN` |
 | ✅ `POST auth/login.php` | `identifier` (phone **or** email), `password` | `{ user, token, stats }` · 401 `BAD_LOGIN` |
 | ✅ `GET auth/me.php` | — | `{ user, stats }`. Call on app start to check the saved token |
-| ⬜ `POST auth/update_profile.php` | any of: `name`, `email` (send `""` to remove it), `role`, `avatar` (Base64) | `{ user }`. Avatar saved with `save_base64_image($b64, 'avatars')`; delete the old file with `delete_upload()` |
-| ⬜ `POST auth/change_password.php` | `current_password`, `new_password` | `{ }` · 401 `BAD_LOGIN` if current is wrong |
-| ⬜ `POST auth/save_fcm_token.php` | `fcm_token` | `{ }`. Called after login and from `onNewToken` |
-| ⬜ `POST auth/logout.php` | — | `{ }`. Sets `fcm_token = NULL` so this phone stops getting pushes |
+| ✅ `POST auth/update_profile.php` | any of: `name`, `email` (send `""` to remove it), `phone`, `role` (`player`/`owner`, for "Own a ground?"), `avatar` (Base64) | `{ user }` · 409 `PHONE_TAKEN` / `EMAIL_TAKEN` |
+| ✅ `POST auth/change_password.php` | `current_password`, `new_password` | `{ }` · 401 `BAD_LOGIN` if current is wrong |
+| ✅ `POST auth/save_fcm_token.php` | `fcm_token` | `{ }`. Called after login and from `onNewToken` |
+| ✅ `POST auth/logout.php` | — | `{ }`. Sets `fcm_token = NULL` so this phone stops getting pushes |
 
 ### Grounds: player side (04–08, 14)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `GET venues/list.php` | All optional: `q` (matches name, area, address, sport), `sport`, `city`, `min_price`, `max_price` (on `price_standard`), `facilities` (all must match), `time_band` (`morning` 06–12, `afternoon` 12–17, `evening` 17–21, `night` 21–03: open at some point in that band on any day), `lat` + `lng` + `max_km`, `sort` (`rating` default, `price_asc`, `price_desc`, `newest`, `distance`), `page` (1), `per_page` (50) | `{ venues: [Venue], total }`. Only `is_active = 1` |
-| ⬜ `GET venues/detail.php` | `id` | `{ venue: Venue, reviews: [Review] (newest 10), is_saved }` |
-| ⬜ `GET venues/slots.php` | `venue_id`, `date` | `{ date, is_open, is_blocked, open_time, close_time, slot_minutes, courts, taken: [{ court_no, start_at, end_at, status, is_mine }] }`. `taken` = accepted bookings plus **my own** pending ones. The app builds the grid (Open / Picked / Taken) from this |
-| ⬜ `POST saved/set.php` | `venue_id`, `saved` (`1`/`0`) | `{ venue_id, saved }`. Idempotent: setting the same value twice is fine. Better than a toggle for offline sync |
-| ⬜ `GET saved/list.php` | — | `{ venues: [Venue] }` |
+| ✅ `GET venues/list.php` | All optional: `q` (matches name, area, address, sport), `sport`, `city`, `min_price`, `max_price` (on `price_standard`), `facilities` (all must match), `time_band` (`morning` 06–12, `afternoon` 12–17, `evening` 17–21, `night` 21–03: open at some point in that band on any day), `lat` + `lng` + `max_km`, `sort` (`rating` default, `price_asc`, `price_desc`, `newest`, `distance`), `page` (1), `per_page` (50) | `{ venues: [Venue], total, page, per_page }`. Only `is_active = 1` |
+| ✅ `GET venues/detail.php` | `id` | `{ venue: Venue, owner: { id, name, avatar_url }, reviews: [Review] (newest 10), is_saved }` |
+| ✅ `GET venues/slots.php` | `venue_id`, `date` | `{ date, is_open, is_blocked, open_time, close_time, opens_at, closes_at, slot_minutes, courts, price_standard, price_peak, peak_start, peak_end, taken: [{ court_no, start_at, end_at, status, is_mine }] }`. `opens_at`/`closes_at` are full datetimes (closing can be the next day). `taken` = accepted bookings plus **my own** pending ones. The app builds the grid (Open / Picked / Taken) from this |
+| ✅ `POST saved/set.php` | `venue_id`, `saved` (`1`/`0`) | `{ venue_id, saved }`. Idempotent: setting the same value twice is fine. Better than a toggle for offline sync |
+| ✅ `GET saved/list.php` | — | `{ venues: [Venue] }` |
 
 Distance (only when `lat`/`lng` are sent): add this column to the SELECT and `venue_fields()` passes it through:
 ```sql
@@ -188,10 +190,10 @@ Distance (only when `lat`/`lng` are sent): add this column to the SELECT and `ve
 ### Bookings: player side (09–12)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `POST bookings/create.php` | `client_uuid`, `venue_id`, `court_no`, `start_at`, `end_at`, `players`, `note`? | **201** `{ booking }` (or 200 if the `client_uuid` already exists). See rules below |
-| ⬜ `GET bookings/mine.php` | `tab`? (`upcoming`/`pending`/`past`/`all`, default `all`) | `{ bookings: [Booking] }`. Upcoming sorted soonest first, past latest first |
-| ⬜ `GET bookings/detail.php` | `id` | `{ booking }`. Allowed for the player or the ground's owner, otherwise 403 |
-| ⬜ `POST bookings/cancel.php` | `id` | `{ booking }`. Player only; `pending` or `accepted`; at least 6 hours before `start_at`, else 403 `TOO_LATE_TO_CANCEL`. Notify owner `booking_cancelled` |
+| ✅ `POST bookings/create.php` | `client_uuid`, `venue_id`, `court_no`, `start_at`, `end_at`, `players`, `note`? | **201** `{ booking }` (or 200 if the `client_uuid` already exists). See rules below |
+| ✅ `GET bookings/mine.php` | `tab`? (`upcoming`/`pending`/`past`/`all`, default `all`) | `{ bookings: [Booking] }`. Upcoming sorted soonest first, past latest first |
+| ✅ `GET bookings/detail.php` | `id` | `{ booking }`. Allowed for the player or the ground's owner, otherwise 403 |
+| ✅ `POST bookings/cancel.php` | `id` | `{ booking }`. Player only. A **pending** request can be withdrawn any time before it starts; an **accepted** booking only up to 6 hours before `start_at`, else 403 `TOO_LATE_TO_CANCEL`. Notifies the owner (`booking_cancelled`) |
 
 **`bookings/create.php` rules** (the server checks all of these, never the app alone):
 1. `start_at` is in the future. `end_at > start_at`, and the length is a multiple of `slot_minutes`.
@@ -205,10 +207,10 @@ Distance (only when `lat`/`lng` are sent): add this column to the SELECT and `ve
 ### Bookings: owner side (17, 21–23)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `GET owner/summary.php` | — | `{ week_slots_booked, week_earnings, pending_count, today: [Booking] }`. This week = Monday–Sunday, accepted bookings on the owner's grounds |
-| ⬜ `GET bookings/owner_requests.php` | `status`? (`pending` default / `accepted` / `declined`), `venue_id`? | `{ bookings: [Booking] }` for all the owner's grounds |
-| ⬜ `POST bookings/respond.php` | `id`, `action` (`accept`/`decline`), `reason`? | `{ booking, auto_declined: [ids] }`. See rules below |
-| ⬜ `GET bookings/schedule.php` | `venue_id`, `date` | `{ date, venue: Venue, bookings: [Booking] }`, pending and accepted on that date. The app lays out the hour rows (open / booked / pending) |
+| ✅ `GET owner/summary.php` | — | `{ week_start, week_slots_booked, week_earnings, week_days: [{ date, slots }], pending_count, pending_requests: [Booking] (newest 5), today: [Booking] }`. This week = Monday–Sunday, accepted bookings on all the owner's grounds |
+| ✅ `GET bookings/owner_requests.php` | `status`? (`pending` default / `accepted` / `declined`), `venue_id`? | `{ bookings: [Booking] }` for all the owner's grounds |
+| ✅ `POST bookings/respond.php` | `id`, `action` (`accept`/`decline`), `reason`? | `{ booking, auto_declined: [ids] }`. See rules below |
+| ✅ `GET bookings/schedule.php` | `venue_id`, `date` | `{ date, venue: Venue, bookings: [Booking] }`, pending and accepted on that date. The app lays out the hour rows (open / booked / pending) |
 
 **`bookings/respond.php` rules:**
 - Only the ground's owner, and only while `status = pending`.
@@ -219,29 +221,29 @@ Distance (only when `lat`/`lng` are sent): add this column to the SELECT and `ve
 ### Grounds: owner side (18–20)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `POST venues/create.php` | `client_uuid`, `name`, `sport`, `address`, `price_standard`, and optionally `description`, `area`, `city`, `latitude`, `longitude`, `pitch_size`, `surface`, `courts`, `facilities` (list), `price_peak`, `peak_start`, `peak_end`, `slot_minutes` (30/60/120), `hours` (JSON list of `{day_of_week, open_time, close_time}`), `blocked_dates` (JSON list of dates) | **201** `{ venue }`. Owner only. Insert venue, hours and blocked dates in one transaction |
-| ⬜ `POST venues/update.php` | `id` + any field from create, plus `is_active` | `{ venue }`. If `hours` or `blocked_dates` is sent, replace the whole set |
-| ⬜ `POST venues/upload_photo.php` | `venue_id`, `client_uuid`, `position`, `image` (Base64) | **201** `{ photo: {id, client_uuid, url, position}, venue }`. If `position = 0`, also set `venues.cover_photo_url`. Same `client_uuid` again → return the existing photo |
-| ⬜ `POST venues/delete_photo.php` | `id` | `{ venue }`. Delete the file with `delete_upload()`. If it was the cover, the next photo becomes the cover |
-| ⬜ `GET venues/mine.php` | — | `{ venues: [Venue] }`, including inactive ones |
+| ✅ `POST venues/create.php` | `client_uuid`, `name`, `sport`, `address`, `price_standard`, and optionally `description`, `area`, `city`, `latitude`, `longitude`, `pitch_size`, `surface`, `courts`, `facilities` (list), `price_peak`, `peak_start`, `peak_end`, `slot_minutes` (30/60/120), `hours` (JSON list of `{day_of_week, open_time, close_time}`), `blocked_dates` (JSON list of dates) | **201** `{ venue }`. Owner only. Insert venue, hours and blocked dates in one transaction |
+| ✅ `POST venues/update.php` | `id` + any field from create, plus `is_active` | `{ venue }`. If `hours` or `blocked_dates` is sent, replace the whole set |
+| ✅ `POST venues/upload_photo.php` | `venue_id`, `client_uuid`, `position`, `image` (Base64) | **201** `{ photo: {id, client_uuid, url, position}, venue }`. If `position = 0`, also set `venues.cover_photo_url`. Same `client_uuid` again → return the existing photo |
+| ✅ `POST venues/delete_photo.php` | `id` | `{ venue }`. Delete the file with `delete_upload()`. If it was the cover, the next photo becomes the cover |
+| ✅ `GET venues/mine.php` | — | `{ venues: [Venue + pending_count] }`, including hidden ones |
 
 ### Reviews (07, 13)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `POST reviews/create.php` | `client_uuid`, `booking_id`, `ground_rating` (1–5), `owner_rating` (1–5), `tags`? (list), `comment`? | **201** `{ review }`. The booking must be the player's own, `accepted` and past (`end_at < NOW()`). 409 `ALREADY_REVIEWED` if that booking already has a review with a different `client_uuid`. Then `refresh_venue_rating()` and notify the owner `new_review` |
-| ⬜ `POST reviews/upload_photo.php` | `review_id`, `client_uuid`, `image` | **201** `{ url }`. Saved with `save_base64_image($b64, 'reviews')` |
-| ⬜ `GET reviews/list.php` | `venue_id`, `page`? | `{ reviews: [Review], total }` |
+| ✅ `POST reviews/create.php` | `client_uuid`, `booking_id`, `ground_rating` (1–5), `owner_rating` (1–5), `tags`? (list), `comment`? | **201** `{ review }`. The booking must be the player's own, `accepted` and past (`end_at < NOW()`). 409 `ALREADY_REVIEWED` if that booking already has a review with a different `client_uuid`. Then `refresh_venue_rating()` and notify the owner `new_review` |
+| ✅ `POST reviews/upload_photo.php` | `review_id`, `client_uuid`, `image` | **201** `{ url }`. Saved with `save_base64_image($b64, 'reviews')` |
+| ✅ `GET reviews/list.php` | `venue_id`, `page`? | `{ reviews: [Review], total }` |
 
 ### Alerts (15)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `GET notifications/list.php` | — | `{ notifications: [Notification] (newest 50), unread_count }` |
-| ⬜ `POST notifications/mark_read.php` | `id`, or `all=1` | `{ unread_count }` |
+| ✅ `GET notifications/list.php` | — | `{ notifications: [Notification] (newest 50), unread_count }` |
+| ✅ `POST notifications/mark_read.php` | `id`, or `all=1` | `{ unread_count }` |
 
 ### Sync (one call that refreshes everything)
 | Endpoint | Params | Returns |
 |---|---|---|
-| ⬜ `GET sync/pull.php` | `since`? (the `server_time` from the last pull; leave it out for a full download) | see below |
+| ✅ `GET sync/pull.php` | `since`? (the `server_time` from the last pull; leave it out for a full download) | see below |
 
 ```json
 {
@@ -252,13 +254,14 @@ Distance (only when `lat`/`lng` are sent): add this column to the SELECT and `ve
   "owner_bookings": [Booking],   // bookings on my grounds, updated_at > since (owners only, else [])
   "saved_venue_ids": [1, 3, 6],  // ALWAYS the full list, so unsaving syncs too
   "notifications": [Notification], // updated_at > since
-  "unread_count": 2
+  "unread_count": 2,
+  "full": true                    // true when since was left out
 }
 ```
-A venue counts as changed if its row **or** its photos/hours/blocked dates changed: `v.updated_at > ? OR EXISTS (SELECT 1 FROM venue_photos p WHERE p.venue_id = v.id AND p.updated_at > ?) OR …`. To keep it simple, have every endpoint that changes photos, hours or blocked dates also run `UPDATE venues SET updated_at = NOW() WHERE id = ?`.
+Every endpoint that changes a ground's photos, hours, blocked dates or rating also bumps `venues.updated_at`, so the whole ground comes down again. The server looks back 5 seconds before `since`, so a row saved in the same second as the last pull isn't missed. The phone may get a few rows twice; upserting by id makes that harmless.
 
-### Push notifications (Hadi, `fcm.php`)
-`format.php → notify()` already stores the alert and calls `send_push($fcmToken, $title, $body, $data)` once `fcm.php` defines it. `fcm.php` needs to:
+### Push notifications (`fcm.php`) ✅
+`notify()` stores the alert, and `send_push()` sends it **after** the response has gone to the phone, so the app never waits on Firebase. To switch pushes on, put the service account key at `meydan_api/private/firebase-service-account.json` (Firebase console → Project settings → Service accounts → Generate new private key). Until then, pushes are skipped and alerts still show on the Alerts screen. How `fcm.php` works:
 1. Read the service account JSON from `config()['fcm_service_account']`.
 2. Build a JWT (header `{"alg":"RS256","typ":"JWT"}`, claims `iss` = client_email, `scope` = `https://www.googleapis.com/auth/firebase.messaging`, `aud` = `https://oauth2.googleapis.com/token`, `iat`, `exp` = iat + 3600), sign it with `openssl_sign(..., OPENSSL_ALGO_SHA256)`, base64url-encode each part.
 3. POST `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<jwt>` to `https://oauth2.googleapis.com/token` → `access_token`. Cache it in a file for 50 minutes.

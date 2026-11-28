@@ -23,11 +23,48 @@ function now_str(): string
 
 function send_json(int $status, array $body): void
 {
+    $body['server_time'] = now_str();
+    $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    // Pushes queued by notify() go out after the response, so the app
+    // never waits on Firebase. Content-Length + Connection: close let the
+    // phone finish reading while PHP carries on.
+    $pushes = $body['success'] ? push_queue() : [];
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    $body['server_time'] = now_str();
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($pushes) {
+        header('Content-Length: ' . strlen($json));
+        header('Connection: close');
+    }
+    echo $json;
+    if ($pushes) {
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        ignore_user_abort(true);
+        foreach ($pushes as $p) {
+            try {
+                send_push($p['token'], $p['title'], $p['body'], $p['data']);
+            } catch (Throwable $e) {
+                error_log('Meydan push failed: ' . $e->getMessage());
+            }
+        }
+    }
     exit;
+}
+
+/** Pushes waiting to be sent. notify() adds to it; send_json() sends them. */
+function push_queue(?array $add = null): array
+{
+    static $queue = [];
+    if ($add !== null) {
+        $queue[] = $add;
+    }
+    return $queue;
 }
 
 /** Success. $data is usually an associative array, e.g. ['booking' => …]. */

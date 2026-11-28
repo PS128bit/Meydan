@@ -19,6 +19,8 @@
 --    * Demo accounts all use the password: password123
 -- =====================================================================
 
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS meydan
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE meydan;
