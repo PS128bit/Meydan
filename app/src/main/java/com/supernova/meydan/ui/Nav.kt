@@ -13,7 +13,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.supernova.meydan.R
-import com.supernova.meydan.demo.BookingStatus
 import com.supernova.meydan.ui.player.HomeActivity
 import com.supernova.meydan.ui.player.MyBookingsActivity
 import com.supernova.meydan.ui.player.NotificationsActivity
@@ -34,6 +33,12 @@ const val EXTRA_HOURS = "extra_hours"
 const val EXTRA_SLOTS = "extra_slots"
 const val EXTRA_DAY = "extra_day"
 const val EXTRA_REQUEST = "extra_request"
+const val EXTRA_BOOKING_SERVER = "extra_booking_server"
+const val EXTRA_VENUE_SERVER = "extra_venue_server"
+const val EXTRA_COURT = "extra_court"
+const val EXTRA_START = "extra_start"
+const val EXTRA_END = "extra_end"
+const val EXTRA_TOTAL = "extra_total"
 
 /** Opens another screen. Usage: navigate(VenueDetailsActivity::class.java) { putExtra(EXTRA_VENUE, 0) } */
 fun Activity.navigate(cls: Class<out Activity>, extras: Intent.() -> Unit = {}) {
@@ -106,7 +111,7 @@ fun Activity.setupOwnerNav(selected: Int) {
 }
 
 /** Colours a status badge (Confirmed, Pending, ...). */
-fun TextView.showStatus(status: BookingStatus) {
+fun TextView.showStatus(status: StatusStyle) {
     text = status.label
     backgroundTintList = ColorStateList.valueOf(context.colorOf(status.bg))
     setTextColor(context.colorOf(status.fg))

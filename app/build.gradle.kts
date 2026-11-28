@@ -13,8 +13,13 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1-ui"
+        versionName = "1.0"
         vectorDrawables.useSupportLibrary = true
+
+        // Default server address. Emulator: 10.0.2.2 is the laptop running XAMPP.
+        // On a real phone, change it in the app: long-press the "Log in" button on the
+        // Log in screen and enter http://<laptop IPv4>/meydan_api/
+        buildConfigField("String", "BASE_URL", "\"http://10.0.2.2/meydan_api/\"")
     }
 
     buildTypes {
@@ -29,6 +34,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 
@@ -40,4 +46,11 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.viewpager2)
+
+    // Backend phase
+    implementation(libs.volley)                 // Web API calls (PHP + MySQL server)
+    implementation(libs.glide)                  // Loading ground photos from the server
+    implementation(libs.androidx.work)          // Background sync when internet comes back
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)     // Push notifications
 }

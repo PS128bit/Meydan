@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One facility on Ground details. Added in code for each facility the ground has. -->
+<com.google.android.material.chip.Chip xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Meydan.Chip.Info"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content" />

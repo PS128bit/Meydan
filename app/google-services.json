@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "400281795066",
+    "project_id": "meydan-58e3e",
+    "storage_bucket": "meydan-58e3e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:400281795066:android:764b264255600c7c374c43",
+        "android_client_info": {
+          "package_name": "com.supernova.meydan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBAKq55oUAymWPqAg8GZPW1ksqrEbrFeJ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

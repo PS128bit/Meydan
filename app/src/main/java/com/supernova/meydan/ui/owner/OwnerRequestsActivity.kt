@@ -7,18 +7,22 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import com.supernova.meydan.R
-import com.supernova.meydan.demo.OwnerDemoData
-import com.supernova.meydan.demo.OwnerRequestAdapter
-import com.supernova.meydan.demo.RequestStatus
+import com.supernova.meydan.data.Booking
+import com.supernova.meydan.data.Session
+import com.supernova.meydan.data.local.BookingDao
+import com.supernova.meydan.sync.SyncEngine
 import com.supernova.meydan.ui.EXTRA_REQUEST
+import com.supernova.meydan.ui.OwnerRequestAdapter
+import com.supernova.meydan.ui.isPast
 import com.supernova.meydan.ui.navigate
 import com.supernova.meydan.ui.setupOwnerNav
-import com.supernova.meydan.ui.toast
 
+/** Screen 21: all requests for the owner's grounds — Pending / Accepted / Declined. */
 class OwnerRequestsActivity : AppCompatActivity() {
 
     private lateinit var adapter: OwnerRequestAdapter
     private lateinit var tabs: RadioGroup
+    private val onSynced: () -> Unit = { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,9 +31,9 @@ class OwnerRequestsActivity : AppCompatActivity() {
 
         adapter = OwnerRequestAdapter(
             emptyList(), compact = false,
-            onOpen = { index -> navigate(OwnerRequestDetailsActivity::class.java) { putExtra(EXTRA_REQUEST, index) } },
-            onAccept = { index -> answer(index, RequestStatus.ACCEPTED) },
-            onDecline = { index -> answer(index, RequestStatus.DECLINED) },
+            onOpen = { b -> navigate(OwnerRequestDetailsActivity::class.java) { putExtra(EXTRA_REQUEST, b.localId) } },
+            onAccept = { b -> respondToRequest(b, accept = true) { refresh() } },
+            onDecline = { b -> respondToRequest(b, accept = false) { refresh() } },
         )
         findViewById<RecyclerView>(R.id.rvOwnerRequests).adapter = adapter
 
@@ -40,28 +44,29 @@ class OwnerRequestsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        SyncEngine.addListener(onSynced)
+        SyncEngine.runNow(this)
     }
 
-    private fun answer(index: Int, status: RequestStatus) {
-        val req = OwnerDemoData.requests[index]
-        req.status = status
-        toast(if (status == RequestStatus.ACCEPTED) "Accepted. ${req.firstName} gets a notification." else "Declined")
-        refresh()
+    override fun onPause() {
+        SyncEngine.removeListener(onSynced)
+        super.onPause()
     }
 
     private fun refresh() {
-        val status = when (tabs.checkedRadioButtonId) {
-            R.id.segAccepted -> RequestStatus.ACCEPTED
-            R.id.segDeclined -> RequestStatus.DECLINED
-            else -> RequestStatus.PENDING
+        val all = BookingDao.forOwner(Session.userId)
+        val pending = all.filter { it.status == "pending" && !it.isPast }
+        val list: List<Booking> = when (tabs.checkedRadioButtonId) {
+            R.id.segAccepted -> all.filter { it.status == "accepted" }.sortedWith(compareBy({ it.isPast }, { it.startAt }))
+            R.id.segDeclined -> all.filter { it.status == "declined" || it.status == "cancelled" || (it.status == "pending" && it.isPast) }
+                .sortedByDescending { it.startAt }
+            else -> pending
         }
-        val list = OwnerDemoData.requests.filter { it.status == status }
         adapter.submit(list)
         findViewById<View>(R.id.txtRequestsEmpty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-        val newCount = OwnerDemoData.pending().size
         findViewById<TextView>(R.id.txtNewCount).apply {
-            text = "$newCount new"
-            visibility = if (newCount == 0) View.GONE else View.VISIBLE
+            text = "${pending.size} new"
+            visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 }

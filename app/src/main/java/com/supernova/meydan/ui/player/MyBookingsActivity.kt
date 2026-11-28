@@ -7,52 +7,73 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
 import com.supernova.meydan.R
-import com.supernova.meydan.demo.Booking
-import com.supernova.meydan.demo.BookingStatus
-import com.supernova.meydan.demo.DemoData
-import com.supernova.meydan.demo.TicketAdapter
+import com.supernova.meydan.data.Booking
+import com.supernova.meydan.data.Session
+import com.supernova.meydan.data.SyncState
+import com.supernova.meydan.data.local.BookingDao
+import com.supernova.meydan.sync.SyncEngine
+import com.supernova.meydan.sync.requestSync
 import com.supernova.meydan.ui.EXTRA_BOOKING
+import com.supernova.meydan.ui.TicketAdapter
+import com.supernova.meydan.ui.isPast
+import com.supernova.meydan.ui.isUpcoming
 import com.supernova.meydan.ui.navigate
 import com.supernova.meydan.ui.setupPlayerNav
 
+/** Screen 11: Your matches. Requests made offline show "Waiting to sync" until they upload. */
 class MyBookingsActivity : AppCompatActivity() {
 
     private lateinit var adapter: TicketAdapter
-    private lateinit var banner: View
+    private lateinit var tabs: TabLayout
+    private val onSynced: () -> Unit = { showTab(tabs.selectedTabPosition) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_bookings)
         setupPlayerNav(R.id.nav_bookings)
 
-        banner = findViewById(R.id.bannerPendingSync)
-        findViewById<TextView>(R.id.txtPendingSync).text =
-            "1 request is waiting to sync. It'll send when you're back online."
-
-        adapter = TicketAdapter(emptyList()) { index ->
-            navigate(BookingDetailsActivity::class.java) { putExtra(EXTRA_BOOKING, index) }
+        adapter = TicketAdapter(emptyList()) { b ->
+            navigate(BookingDetailsActivity::class.java) { putExtra(EXTRA_BOOKING, b.localId) }
         }
         findViewById<RecyclerView>(R.id.rvBookings).adapter = adapter
 
-        val tabs = findViewById<TabLayout>(R.id.tabsBookings)
+        tabs = findViewById(R.id.tabsBookings)
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
             override fun onTabUnselected(tab: TabLayout.Tab) {}
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
-        showTab(0)
+        findViewById<View>(R.id.bannerPendingSync).setOnClickListener { requestSync(this) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showTab(tabs.selectedTabPosition.coerceAtLeast(0))
+        SyncEngine.addListener(onSynced)
+    }
+
+    override fun onPause() {
+        SyncEngine.removeListener(onSynced)
+        super.onPause()
     }
 
     private fun showTab(position: Int) {
-        val upcoming = setOf(BookingStatus.CONFIRMED, BookingStatus.PENDING, BookingStatus.WAITING_SYNC)
-        val pending = setOf(BookingStatus.PENDING, BookingStatus.WAITING_SYNC)
+        val all = BookingDao.forPlayer(Session.userId)
+        val waiting = { b: Booking -> b.syncState == SyncState.NEW }
         val list: List<Booking> = when (position) {
-            0 -> DemoData.bookings.filter { it.status in upcoming }
-            1 -> DemoData.bookings.filter { it.status in pending }
-            else -> DemoData.bookings.filter { it.status !in upcoming }
+            0 -> all.filter { it.isUpcoming || waiting(it) }.sortedBy { it.startAt }
+            1 -> all.filter { (it.status == "pending" && !it.isPast) || waiting(it) }.sortedBy { it.startAt }
+            else -> all.filter { (it.isPast || it.status == "declined" || it.status == "cancelled" || it.syncState == SyncState.FAILED) && !waiting(it) }
+                .sortedByDescending { it.startAt }
         }
         adapter.submit(list)
-        banner.visibility =
-            if (list.any { it.status == BookingStatus.WAITING_SYNC }) View.VISIBLE else View.GONE
+
+        val pendingUploads = all.count(waiting)
+        findViewById<View>(R.id.bannerPendingSync).visibility = if (pendingUploads > 0) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.txtPendingSync).text =
+            if (pendingUploads == 1) "1 request is waiting to sync. It'll send when you're back online."
+            else "$pendingUploads requests are waiting to sync. They'll send when you're back online."
+        findViewById<TextView>(R.id.txtSyncStatus).text =
+            if (pendingUploads == 0) getString(R.string.all_synced) else "$pendingUploads waiting to sync"
     }
 }
